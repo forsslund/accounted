@@ -315,6 +315,10 @@ export const SESSION_ROUTE_PARITY: Record<string, ParityEntry> = {
     ['gnubok_post_kontantmetod_cutoff'],
     'staged; a person approves the cut-off under Att godkänna',
   ),
+  'POST /api/bookkeeping/fiscal-periods/:id/prior-result-omforing': covered(
+    ['gnubok_create_voucher'],
+    'staged as a voucher; a person approves the omföring under Att godkänna',
+  ),
   'POST /api/bookkeeping/fiscal-periods/:id/close-external': covered([`POST ${V}/fiscal-periods/:id/close-external`, 'gnubok_close_fiscal_period_external']),
   'POST /api/bookkeeping/fiscal-periods/:id/reopen-external': covered([`POST ${V}/fiscal-periods/:id/reopen-external`, 'gnubok_reopen_fiscal_period_external']),
   'POST /api/bookkeeping/fiscal-periods/:id/reset': uiOnly('destructive owner-only fiscal year reset'),
@@ -795,6 +799,7 @@ export const SESSION_ROUTE_PARITY: Record<string, ParityEntry> = {
   // ── Expenses, mileage, webshop ─────────────────────────────────────
   'POST /api/expense-claims': covered([`POST ${V}/expense-claims`, 'gnubok_create_expense_claim']),
   'DELETE /api/expense-claims/:id': covered([`DELETE ${V}/expense-claims/:id`, 'gnubok_delete_expense_claim']),
+  'POST /api/expense-claims/:id/attest': gap('P3', 'attesting or rejecting an utlägg before its payout, where the attest policy attests utlägg; dashboard first'),
   'POST /api/expense-claims/employee-reports/:id/decision': gap('P3', 'approving an expense an employee reported; the claim itself is registered over POST /expense-claims and gnubok_create_expense_claim'),
   'POST /api/expense-claims/payouts': covered([`POST ${V}/expense-claims/payouts`, 'gnubok_record_expense_payout']),
   'POST /api/expense-claims/suggest-template': uiOnly(PREVIEW),
@@ -812,6 +817,16 @@ export const SESSION_ROUTE_PARITY: Record<string, ParityEntry> = {
   'POST /api/webshop-orders/bulk-book': gap('P3'),
   'POST /api/webshop-orders/kustom-settlement': gap('P3', 'read a Kustom settlement report (CSV) onto the Orders page'),
   'PUT /api/webshop-orders/settings': gap('P3', 'payment-method mapping and accounts per country'),
+  // Payment feeds (payment providers via Accounted Connect): lib/webshop-orders/payment-feeds
+  'POST /api/webshop-orders/payment-feeds/connections': uiOnly(
+    'the provider\'s credentials are secrets a person types once; they go to Accounted Connect and are never handed to an agent',
+  ),
+  'POST /api/webshop-orders/payment-feeds/connections/:id/disconnect': gap('P3', 'end a payment feed connection'),
+  'PATCH /api/webshop-orders/payment-feeds/connections/:id/settings': gap(
+    'P3',
+    'the cash account and first day per provider balance, the first day of payouts',
+  ),
+  'POST /api/webshop-orders/payment-feeds/fetch': gap('P3', 'read the payment feeds now instead of at the next scheduled run'),
   // POS sales (kassasystem via Accounted Connect): lib/operations/pos-sales.ts
   'POST /api/pos-sales/connections': covered([`POST ${V}/pos-sales/connections`, 'gnubok_connect_pos_venue']),
   'POST /api/pos-sales/connections/:id/disconnect': covered([
@@ -1371,5 +1386,11 @@ export const SESSION_ROUTE_PARITY: Record<string, ParityEntry> = {
  * 166 -> 167: approving an expense an employee reported through their own
  * login (POST /api/expense-claims/employee-reports/:id/decision); the claim
  * itself is registered through POST .../expense-claims.
+ * 167 -> 170: ending a payment feed connection, its choices per balance and
+ * "Hämta nu" (POST .../payment-feeds/connections/:id/disconnect, PATCH
+ * .../settings, POST .../payment-feeds/fetch), new and dashboard first.
+ * 170 -> 171: attesting an utlägg before its payout
+ * (POST /api/expense-claims/:id/attest), dashboard first; the switch itself
+ * is saved with the attest policy, which v1 and MCP already reach.
  */
-export const GAP_CEILING = 167
+export const GAP_CEILING = 171

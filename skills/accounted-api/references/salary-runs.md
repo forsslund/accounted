@@ -478,7 +478,7 @@ Creates 1-4 journal entries (1 if the run pays, withholds or expenses anything: 
 - An employee whose net pay is negative (net deductions larger than the pay) returns 400 SALARY_RUN_NEGATIVE_NET_PAY, naming each employee in details.reason; nothing is posted. The dry run answers the same.
 - A bank row that already booked the run's net pay as a personnel cost (the same bank account, the exact net amount, within 7 days of payment_date) returns 409 SALARY_RUN_NET_PAY_BOOKED_FROM_BANK with details.voucher and details.journal_entry_id; nothing is posted, since the salary verifikation would take the net pay out of the bank a second time. Reverse that verifikation, book the run, then link the bank row to the salary verifikation. The dry run answers the same.
 - payment_date must fall in an open fiscal period: locked period returns 400 PERIOD_LOCKED with `fiscal_period_id` and a hint of what unlock action is needed.
-- A payment_date that no fiscal period covers (next year's first run, booked before that fiscal year is created) returns 400 NO_OPEN_PERIOD_FOR_DATE with details.date; nothing is posted and the run stays in `paid`. Create the fiscal year first (POST /fiscal-periods), then retry. The dry run answers the same.
+- A payment_date in the fiscal year right after the latest one, at most three months ahead, creates that year with the booking (the dry run names it in opens_fiscal_year), unless the latest is the company's first, is shorter than twelve months and can be extended. Any other payment_date that no fiscal period covers returns 400 NO_OPEN_PERIOD_FOR_DATE with details.date; nothing is posted and the run stays in `paid`. Create the fiscal year (POST /fiscal-periods) or extend the first one (PATCH /fiscal-periods/{id}), then retry. The dry run answers the same.
 - A run that pays out with a payment_date after today (Swedish calendar day) returns 422 SALARY_RUN_PAYMENT_DATE_AHEAD_UNCONFIRMED (details.payment_date) unless the body has confirm_payment_date_ahead: true: the salary verifikation credits the net pay to the bank account on payment_date. Confirm only when the salaries have gone out or the payment is scheduled in the bank; otherwise book on or after payment_date.
 - BFL 5 kap immutability: once `:book` succeeds the verifikationer cannot be edited or deleted. Corrections require `:correct` (Phase 5 PR-3) which does a storno-then-rebook.
 - The salary verifikation is the primary one; its voucher_number appears in the response audit block. The avgifter, vacation, and pension entries get separate voucher numbers (returned as `entry_ids`).
@@ -1106,6 +1106,7 @@ Adds one tax-free expense_reimbursement line to the employee's payslip on a draf
 - The employee must be on the run: otherwise 404 SALARY_RUN_EMPLOYEE_NOT_FOUND.
 - No open claims returns 404 SALARY_RUN_NO_OPEN_EXPENSE_CLAIMS; a claim that lands on another payslip concurrently returns 409 EXPENSE_CLAIM_ALREADY_ON_PAYSLIP.
 - Adds all open claims of the employee at once; remove a line you do not want with DELETE /salary-runs/{id}/lines/{lineId}.
+- Where the company attests utlägg (Inställningar > Attest), a claim that waits for its attest is left off and counted in awaiting_attest_count; when every open claim waits, 409 SALARY_RUN_EXPENSE_CLAIMS_AWAIT_ATTEST.
 - Run POST /salary-runs/{id}/calculate afterwards so the totals include the lines.
 - The claims keep status registered until the run is booked. Until then GET /expense-claims names this run in their salary_run_id: they are paid with the salary and are no payout to make.
 
@@ -1125,7 +1126,8 @@ Response `200`:
     employee_id: string,
     claim_count: number,
     total_sek: number,
-    lines: { salary_line_id: string, expense_claim_id: string, description: string, amount: number, account_number: string | null }[]
+    lines: { salary_line_id: string, expense_claim_id: string, description: string, amount: number, account_number: string | null }[],
+    awaiting_attest_count: number
   },
   meta: {
     request_id: string,
@@ -1155,7 +1157,8 @@ Example response `200`:
         "amount": 450,
         "account_number": "2820"
       }
-    ]
+    ],
+    "awaiting_attest_count": 0
   },
   "meta": {
     "request_id": "req_…",

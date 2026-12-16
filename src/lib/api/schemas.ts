@@ -2804,6 +2804,9 @@ export const CorrectEntryMetadataSchema = z
   .object({
     description: z.string().trim().min(1, 'Beskrivningen kan inte vara tom').max(500).optional(),
     entry_date: isoDate.optional(),
+    // The answer to VOUCHER_NEEDS_CONFIRMATION: the new date is after today
+    // (rattelseDatedAheadWarning in lib/core/bookkeeping/journal-entry-corrections.ts).
+    acknowledged_warnings: AcknowledgedWarningsSchema,
   })
   .refine((body) => body.description !== undefined || body.entry_date !== undefined, {
     message: 'Minst ett fält måste anges',
@@ -2979,6 +2982,9 @@ export const RecordateJournalEntrySchema = z.object({
   // Explicit override of the correction-chain depth guard ("Flytta ändå"):
   // a date move is another storno+rättelse layer, so it carries the guard too.
   allow_deep_chain: z.boolean().optional(),
+  // The answer to VOUCHER_NEEDS_CONFIRMATION: the new date is after today
+  // (rattelseDatedAheadWarning in lib/core/bookkeeping/journal-entry-corrections.ts).
+  acknowledged_warnings: AcknowledgedWarningsSchema,
 })
 
 // ============================================================
@@ -3095,6 +3101,11 @@ export const DashboardCategorizeSchema = CategorizeTransactionSchema.safeExtend(
    * past it.
    */
   confirm_filed_vat_period: z.boolean().optional(),
+  /**
+   * The codes the person confirmed after VOUCHER_NEEDS_CONFIRMATION: the row
+   * is dated after today (lib/transactions/dated-ahead-booking.ts).
+   */
+  acknowledged_warnings: AcknowledgedWarningsSchema,
 })
 
 /**
@@ -3685,6 +3696,9 @@ export const BulkBookSchema = z
  */
 export const DashboardBulkBookSchema = BulkBookSchema.safeExtend({
   confirm_filed_vat_period: z.boolean().optional(),
+  // The answer to VOUCHER_NEEDS_CONFIRMATION: the rows' date is after today
+  // (lib/transactions/dated-ahead-booking.ts).
+  acknowledged_warnings: AcknowledgedWarningsSchema,
 })
 
 /**
@@ -5748,6 +5762,10 @@ const EmployeeSchemaBase = z.object({
   vaxa_stod_eligible: z.boolean().default(false),
   vaxa_stod_start: isoDate.optional(),
   vaxa_stod_end: isoDate.optional(),
+  // FoU-avdrag (lag 2023:747, lib/salary/fou-avdrag.ts): the person works
+  // with forskning eller utveckling at least half and at least 15 hours of
+  // the actual working time each month (7 §).
+  fou_eligible: z.boolean().default(false),
   // Jämkning (Skatteverket beslut om ändrad beräkning av skatteavdrag):
   // overrides the tax-table lookup with a fixed percentage for a bounded
   // period. Fields have existed on the employees table since the salary
@@ -5938,6 +5956,7 @@ const EmployeeSchemaPatchBase = EmployeeSchemaBase.extend({
   semestertillagg_rate: z.number().min(0).max(0.05),
   vacation_pay_rate: z.number().min(0.12).max(0.3).nullable(),
   vaxa_stod_eligible: z.boolean(),
+  fou_eligible: z.boolean(),
   // Update only, never on create (a new employee is active). false is the
   // same soft delete as DELETE, which does nothing but set this flag; true
   // reactivates. The key was advertised by the MCP tool and the DELETE docs
@@ -7138,6 +7157,8 @@ const employeeExpenseDecisionNote = z.string().trim().max(500).nullable().option
  */
 export const DecideEmployeeExpenseReportSchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('reject'), note: employeeExpenseDecisionNote }),
+  // The company's own card paid: no expense claim, and the receipt goes to Underlag.
+  z.object({ decision: z.literal('company_card'), note: employeeExpenseDecisionNote }),
   z.object({
     decision: z.literal('approve'),
     note: employeeExpenseDecisionNote,
@@ -7149,6 +7170,10 @@ export const DecideEmployeeExpenseReportSchema = z.discriminatedUnion('decision'
     dimensions: CreateExpenseClaimSchema.shape.dimensions,
     reverse_charge: CreateExpenseClaimSchema.shape.reverse_charge,
     lines: CreateExpenseClaimSchema.shape.lines,
+    // False when the approver pressed once on a proposed booking, without the
+    // form: a booking review rule then stops the registration, as for every
+    // one click.
+    review_shown: z.boolean().optional(),
   }),
 ])
 

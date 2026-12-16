@@ -23,6 +23,7 @@ import { parseEntityType, resolveCompanyEntityType } from '@/lib/company/entity-
 import { eventBus } from '@/lib/events'
 import { createSelfBilledSaleInvoice, type SelfBilledSaleFailure } from '@/lib/invoices/self-billed-sale'
 import { CreateSelfBilledInvoiceParamsSchema, selfBilledInvoiceFailure } from './schemas/create-self-billed-invoice'
+import { movesPriorResult, priorResultOmforingRefusal } from './prior-result-omforing'
 import { emitInvoiceSent } from '@/lib/invoices/invoice-sent-event'
 import {
   bulkBookMatchedInboxItems,
@@ -61,7 +62,9 @@ import {
   type CashAccountCurrencyMismatch,
 } from '@/lib/cash-accounts/service'
 import { ingestTransactions } from '@/lib/transactions/ingest'
-import { findFiscalPeriod, validateBalance } from '@/lib/bookkeeping/engine'
+import { fiscalPeriodForBooking } from '@/lib/bookkeeping/booking-period'
+import { CREATE_FISCAL_YEAR_SV, EXTEND_FIRST_FISCAL_YEAR_SV } from '@/lib/errors/missing-fiscal-year'
+import { validateBalance } from '@/lib/bookkeeping/engine'
 import { withAllLines } from '@/lib/bookkeeping/entry-lines'
 import { postingPort } from '@/lib/posting/port'
 import { approveSupplierInvoice, personalAttestCap } from '@/lib/supplier-invoices/attest-service'
@@ -445,20 +448,17 @@ export interface CommitOptions {
    */
   duplicateReview?: { expectedJournalEntryId?: string }
   /**
-   * The approval runs on the person's own session client (the app's single
-   * and bulk approval doors), so the session's active company decides where
-   * it may write, and a switch in another tab moves it mid-run. A batch
-   * executor (bulk_send_invoices) stops at an item that failed because the
-   * session no longer writes in this company (failedForCompanyContext),
-   * instead of failing every item left with the wrong reason. Unset for a
-   * key, an agent or a grant, which have no active company to switch.
+   * For a door that commits on the person's own session client, whose
+   * active company decides where it may write, so that a switch in another
+   * tab moves it mid-run. A batch executor (bulk_send_invoices) then stops at
+   * an item that failed because the session no longer writes in this company
+   * (failedForCompanyContext), instead of failing every item left with the
+   * wrong reason. No door sets it today: the app's approval doors commit
+   * pinned to their company (approval-client.ts), and a key, an agent or a
+   * grant has no active company to switch.
    */
   stopAtCompanySwitch?: boolean
 }
-
-// ensureFiscalPeriod moved to lib/transactions/categorize-core.ts (imported
-// above) so the bulk-book-inbox path and the single-categorize path share one
-// implementation.
 
 // ── Executors ────────────────────────────────────────────────────
 
@@ -3496,9 +3496,9 @@ async function commitSendInvoice(
  * rule matches is refused here, never stamped as reviewed (accounted#130),
  * as the Inkorg's bulk booking does.
  *
- * In the app the batch runs on the person's own session (stopAtCompanySwitch,
- * set by the app's approval doors), whose writes the active company admits,
- * and a switch in another tab moves it mid-batch. A draft that fails because
+ * On a person's own session (stopAtCompanySwitch, for a door that commits
+ * on it), whose writes the active company admits, a switch in another tab
+ * moves the batch mid-way. A draft that fails because
  * the session no longer writes in this company (failedForCompanyContext)
  * stops the batch, as the bulk Bokför does: that draft and the ones after it
  * are answered not sent with ACTIVE_COMPANY_CHANGED instead of the wrong
@@ -5303,14 +5303,41 @@ async function commitCreateVoucher(
   // caller can post a voucher without first calling list_fiscal_periods.
   let fiscalPeriodId = params.fiscal_period_id as string | undefined
   if (!fiscalPeriodId) {
-    const resolved = await findFiscalPeriod(supabase, companyId, entryDate)
+    const resolved = await fiscalPeriodForBooking(supabase, companyId, entryDate)
     if (!resolved) {
       return {
-        error: `Ingen öppen räkenskapsperiod täcker datumet ${entryDate}. Öppna en period eller välj ett annat datum.`,
+        error: `Inget öppet räkenskapsår täcker datumet ${entryDate}. ${CREATE_FISCAL_YEAR_SV}, eller välj ett annat datum. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
         status: 400,
       }
     }
     fiscalPeriodId = resolved
+  }
+
+  // The omföring of last year's result, prepared on Bokslut > Kontroll
+  // (prior-result-omforing.ts): posted only while the books still ask for
+  // exactly it. Moved meanwhile, by hand or by the close of the year before,
+  // the result would leave its account twice. Nothing is written yet, so a
+  // check that could not run leaves the proposal waiting.
+  if (movesPriorResult(params)) {
+    let refusal: string | null
+    try {
+      refusal = await priorResultOmforingRefusal(supabase, companyId, { fiscalPeriodId, entryDate, lines })
+    } catch (err) {
+      log.warn('create_voucher: prior-result check failed, nothing posted', {
+        fiscalPeriodId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      refusal = 'TRANSIENT_ERROR'
+    }
+    if (refusal) {
+      const entry = getErrorEntry(refusal)
+      return {
+        error: entry?.message_sv ?? refusal,
+        errorCode: refusal,
+        status: entry?.httpStatus ?? 409,
+        ...(refusal === 'TRANSIENT_ERROR' ? { returnToPending: true } : {}),
+      }
+    }
   }
 
   // source_type is derived here: never trust params.source_type. The MCP tool
@@ -7109,8 +7136,8 @@ async function commitPendingOperationInner(
     // The reminder batch: an owner or administrator, while reminders are on.
     const refused =
       pendingOp.operation_type === COLLECTIONS_BATCH_TYPE
-        ? await batchApprovalRefusal(supabase, companyId)
-        : await reminderBatchApprovalRefusal(supabase, companyId)
+        ? await batchApprovalRefusal(supabase, companyId, userId)
+        : await reminderBatchApprovalRefusal(supabase, companyId, userId)
     if (refused) {
       return {
         status: 'failed',

@@ -47,6 +47,16 @@ export interface StructuredErrorEntry {
 // Generic / cross-cutting codes
 // ─────────────────────────────────────────────────────────────────
 
+// The sentences of ./missing-fiscal-year, repeated: the browser copy of this
+// module takes no imports (scripts/build/structured-errors-browser-loader.js).
+// __tests__/missing-fiscal-year.test.ts holds the two alike.
+const CREATE_FISCAL_YEAR_SV = 'Skapa räkenskapsåret under Inställningar → Bokföring → Räkenskapsår'
+const CREATE_FISCAL_YEAR_EN = 'Create the fiscal year under Settings → Bookkeeping → Fiscal years'
+const EXTEND_FIRST_FISCAL_YEAR_SV =
+  'Är företagets första räkenskapsår kortare än tolv månader kan du i stället förlänga det där, till högst 18 månader.'
+const EXTEND_FIRST_FISCAL_YEAR_EN =
+  "If the company's first fiscal year is shorter than twelve months, you can extend it there instead, to at most 18 months."
+
 const GENERIC: Record<string, StructuredErrorEntry> = {
   UNKNOWN_ERROR: {
     httpStatus: 500,
@@ -914,6 +924,44 @@ const BOOKKEEPING: Record<string, StructuredErrorEntry> = {
     message_en: 'The cash method year-end cut-off cannot be prepared as the books stand.',
     thrown_message_sv: true,
   },
+  // The button on Bokslut > Kontroll that prepares the omföring of last
+  // year's result (lib/pending-operations/prior-result-omforing.ts), and the
+  // approval that checks it again.
+  PRIOR_RESULT_PREVIOUS_YEAR_OPEN: {
+    httpStatus: 409,
+    message_sv:
+      'Föregående räkenskapsår tar fortfarande emot verifikat, så resultatet kan ändras. Stäng det året först, eller klarmarkera det om bokslutet gjordes i ett tidigare program.',
+    message_en:
+      'The previous fiscal year still takes vouchers, so its result can change. Close that year first, or mark it as closed if its year-end was made in a previous system.',
+  },
+  PRIOR_RESULT_COMPANY_LOCK_DATE: {
+    httpStatus: 409,
+    message_sv:
+      'Bokföringens låsdatum täcker räkenskapsårets första dag, där omföringen bokförs. Flytta tillbaka låsdatumet under Inställningar → Bokföring och försök igen. Är automatisk låsning på: stäng av den tills omföringen är bokförd.',
+    message_en:
+      'The company lock date covers the first day of the fiscal year, where the transfer is posted. Move the lock date back under Settings → Bookkeeping and try again. If automatic locking is on, turn it off until the transfer is posted.',
+  },
+  PRIOR_RESULT_PARTLY_MOVED: {
+    httpStatus: 409,
+    message_sv:
+      'En del av föregående års resultat är redan bokförd direkt från kontot, så omföringen kan inte förberedas. Bokför resten för hand.',
+    message_en:
+      'Part of the previous year\'s result has already been booked straight off the account, so the transfer cannot be prepared. Post the rest by hand.',
+  },
+  PRIOR_RESULT_NOTHING_TO_MOVE: {
+    httpStatus: 409,
+    message_sv:
+      'Omföringen av föregående års resultat är redan bokförd, eller så finns inget att flytta. Ligger ett belopp ändå kvar på kontot bokför du resten med ett eget verifikat.',
+    message_en:
+      'The transfer of the previous year\'s result is already posted, or there is nothing to move. If an amount is still left on the account, post the rest with a voucher of your own.',
+  },
+  PRIOR_RESULT_OMFORING_CHANGED: {
+    httpStatus: 409,
+    message_sv:
+      'Föregående års resultat är redan flyttat, eller har ändrats sedan förslaget gjordes. Inget är bokfört. Öppna Bokslut och förbered omföringen igen om den fortfarande behövs.',
+    message_en:
+      'The previous year\'s result has already been moved, or has changed since the proposal was made. Nothing was posted. Open Year-end and prepare the transfer again if it is still needed.',
+  },
   // Pre-flight of the cut-off (lib/vat/kontantmetod-cutoff-preflight.ts), at
   // staging and again at approval, before any write.
   KONTANTMETOD_CUTOFF_PERIOD_LOCKED: {
@@ -1183,8 +1231,8 @@ const BOOKKEEPING: Record<string, StructuredErrorEntry> = {
   NO_OPEN_PERIOD_FOR_DATE: {
     httpStatus: 400,
     message_sv:
-      'Det finns ingen räkenskapsperiod som täcker det valda datumet. Skapa eller öppna räkenskapsåret först.',
-    message_en: 'No fiscal period covers the selected date. Create or open the fiscal year first.',
+      `Det finns ingen räkenskapsperiod som täcker det valda datumet. Skapa eller öppna räkenskapsåret först, under Inställningar → Bokföring → Räkenskapsår. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `No fiscal period covers the selected date. Create or open the fiscal year first, under Settings → Bookkeeping → Fiscal years. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
     remediation: {
       description: 'Create or open the fiscal year that covers the date before retrying.',
       resource: 'Accounted://period/active',
@@ -2678,8 +2726,8 @@ const INVOICE: Record<string, StructuredErrorEntry> = {
   },
   EXPENSE_CLAIM_NO_FISCAL_PERIOD: {
     httpStatus: 400,
-    message_sv: 'Inget öppet räkenskapsår täcker datumet.',
-    message_en: 'No open fiscal year covers the date.',
+    message_sv: `Inget öppet räkenskapsår täcker datumet. ${CREATE_FISCAL_YEAR_SV}. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `No open fiscal year covers the date. ${CREATE_FISCAL_YEAR_EN}. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
   },
   EXPENSE_CLAIM_DOCUMENT_NOT_FOUND: {
     httpStatus: 404,
@@ -2743,8 +2791,8 @@ const INVOICE: Record<string, StructuredErrorEntry> = {
   },
   EXPENSE_PAYOUT_NO_FISCAL_PERIOD: {
     httpStatus: 400,
-    message_sv: 'Inget öppet räkenskapsår täcker utbetalningsdatumet.',
-    message_en: 'No open fiscal year covers the payout date.',
+    message_sv: `Inget öppet räkenskapsår täcker utbetalningsdatumet. ${CREATE_FISCAL_YEAR_SV}. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `No open fiscal year covers the payout date. ${CREATE_FISCAL_YEAR_EN}. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
   },
   EXPENSE_PAYOUT_ACCOUNT_NOT_IN_CHART: {
     httpStatus: 400,
@@ -2783,13 +2831,54 @@ const INVOICE: Record<string, StructuredErrorEntry> = {
   EXPENSE_BANK_PAYMENT_ATTEST_POLICY: {
     httpStatus: 403,
     message_sv:
-      'Företaget attesterar leverantörsfakturor innan de betalas, och en betalning av utlägg har inget som kan attesteras. Därför går den inte att göra här. Betala i internetbanken och bokför utbetalningen under Utlägg.',
+      'Företaget attesterar leverantörsfakturor innan de betalas, men inte utlägg. Därför går en betalning av utlägg inte att göra här. Slå på attest av utlägg under Inställningar > Attest, eller betala i internetbanken och bokför utbetalningen under Utlägg.',
     message_en:
-      'The company attests supplier invoices before they are paid, and a payment of expense claims has nothing to attest. So it cannot be made here. Pay it in the online bank and record the payout under Expenses.',
+      'The company attests supplier invoices before they are paid, but not expense claims. So a payment of expense claims cannot be made here. Turn on attest of expense claims under Settings > Attest, or pay in the online bank and record the payout under Expenses.',
     remediation: {
       description:
-        "Ny betalning's rule (MANUAL_PAYMENT_ATTEST_POLICY): a company with faktureringsmetoden and its attest policy on gets no bank payment without an invoice, since no attester sees it. A policy that cannot be read refuses too.",
+        "Ny betalning's rule (MANUAL_PAYMENT_ATTEST_POLICY): a company with faktureringsmetoden and its attest policy on gets no bank payment of claims nobody attests. With the policy's expense_claims switch on, attested claims are paid. A policy that cannot be read refuses too.",
     },
+  },
+  // Attest of utlägg (lib/supplier-invoices/expense-claim-attest.ts).
+  EXPENSE_CLAIM_AWAITS_ATTEST: {
+    httpStatus: 409,
+    message_sv: 'Ett av utläggen väntar på attest. Det kan betalas ut när det är attesterat.',
+    message_en: 'One of the expense claims waits for its attest. It can be paid out once it is attested.',
+    remediation: {
+      description: 'details.claim_id names the claim. An attester attests it on the Utlägg page; then prepare the payment again.',
+    },
+  },
+  EXPENSE_CLAIM_ATTEST_NOT_ALLOWED: {
+    httpStatus: 403,
+    message_sv:
+      'Du kan inte attestera det här utlägget. Företagets attestregler bestämmer vem som attesterar, och den som registrerade utlägget attesterar det aldrig själv, inte heller en anställd som loggar in med sin anställdinloggning sina egna utlägg.',
+    message_en:
+      "You may not attest this expense claim. The company's attest policy decides who attests, and the person who registered the claim never attests it, nor does an employee who signs in with their employee login attest their own claims.",
+  },
+  EXPENSE_CLAIM_ATTEST_ALREADY_GIVEN: {
+    httpStatus: 409,
+    message_sv: 'Du har redan attesterat utlägget. Det väntar på de andra attestanterna.',
+    message_en: 'You have already attested this expense claim. It waits for the other attesters.',
+  },
+  EXPENSE_CLAIM_ATTEST_LIMIT_EXCEEDED: {
+    httpStatus: 403,
+    message_sv: 'Din attestgräns räcker inte för utläggets belopp, och utlägget behöver nu attest av någon vars gräns gör det.',
+    message_en: 'Your attest limit does not cover the amount of the expense claim, and it now needs attest by someone whose limit does.',
+  },
+  EXPENSE_CLAIM_ATTEST_NOT_REQUIRED: {
+    httpStatus: 409,
+    message_sv: 'Utlägget behöver ingen attest.',
+    message_en: 'The expense claim needs no attest.',
+  },
+  EXPENSE_CLAIM_ALREADY_ATTESTED: {
+    httpStatus: 409,
+    message_sv: 'Utlägget är redan attesterat.',
+    message_en: 'The expense claim is already attested.',
+  },
+  EXPENSE_CLAIM_ATTEST_ALREADY_PAID: {
+    httpStatus: 409,
+    message_sv: 'Utlägget är redan utbetalt och attesteras inte längre.',
+    message_en: 'The expense claim is already paid out and takes no more attest.',
   },
   EXPENSE_BANK_PAYMENT_NOT_AN_EMPLOYEE: {
     httpStatus: 422,
@@ -3252,11 +3341,11 @@ const INVOICE: Record<string, StructuredErrorEntry> = {
   // (invoice-date-period-refusal.ts). details.invoiceDate.
   INVOICE_BOOK_NO_FISCAL_PERIOD: {
     httpStatus: 400,
-    message_sv: 'Inget öppet räkenskapsår täcker fakturadatumet. Skapa räkenskapsåret först.',
-    message_en: 'No open fiscal period covers the invoice date. Create the fiscal year first.',
+    message_sv: `Inget öppet räkenskapsår täcker fakturadatumet. ${CREATE_FISCAL_YEAR_SV}. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `No open fiscal period covers the invoice date. ${CREATE_FISCAL_YEAR_EN}. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
     remediation: {
       description:
-        'No fiscal year covers details.invoiceDate. Create it once the user has confirmed its dates (gnubok_create_fiscal_period, POST /fiscal-periods), then send the request again, on /api/v1 with a new Idempotency-Key. A draft invoice can instead be given another invoice date (gnubok_update_invoice, PATCH /invoices/{id}); a credit note keeps the day it was made.',
+        'No fiscal year covers details.invoiceDate. Create it once the user has confirmed its dates (gnubok_create_fiscal_period, POST /fiscal-periods), then send the request again, on /api/v1 with a new Idempotency-Key. After a first fiscal year shorter than twelve months the user chooses: the next year, or a longer first one (at most 18 months). A draft invoice can instead be given another invoice date (gnubok_update_invoice, PATCH /invoices/{id}); a credit note keeps the day it was made.',
       tool: 'gnubok_create_fiscal_period',
     },
   },
@@ -3822,8 +3911,8 @@ const INVOICE: Record<string, StructuredErrorEntry> = {
   },
   INVOICE_PAID_NO_FISCAL_PERIOD: {
     httpStatus: 400,
-    message_sv: 'Ingen öppen räkenskapsperiod för betalningsdatumet.',
-    message_en: 'No open fiscal period covers the payment date.',
+    message_sv: `Inget öppet räkenskapsår täcker betalningsdatumet. ${CREATE_FISCAL_YEAR_SV}. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `No open fiscal period covers the payment date. ${CREATE_FISCAL_YEAR_EN}. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
   },
   INVOICE_PAID_RACE: {
     httpStatus: 409,
@@ -4500,8 +4589,8 @@ const INVOICE: Record<string, StructuredErrorEntry> = {
   // derived from the period, so it cannot be staged without one.
   PEPPOL_FISCAL_PERIOD_MISSING: {
     httpStatus: 422,
-    message_sv: 'Fakturadatumet saknar ett räkenskapsår. Skapa räkenskapsåret innan fakturan skickas via Peppol.',
-    message_en: 'The invoice date falls outside every fiscal year. Create the fiscal year before sending the invoice via Peppol.',
+    message_sv: `Fakturadatumet saknar ett räkenskapsår. ${CREATE_FISCAL_YEAR_SV} innan fakturan skickas via Peppol. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `The invoice date falls outside every fiscal year. ${CREATE_FISCAL_YEAR_EN} before sending the invoice via Peppol. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
   },
   // /api/settings/peppol: publishing a company's identifier for receiving.
   PEPPOL_RECEIVING_UNSUPPORTED: {
@@ -4853,8 +4942,8 @@ const SUPPLIER_INVOICE: Record<string, StructuredErrorEntry> = {
   },
   SI_BOOK_NO_FISCAL_PERIOD: {
     httpStatus: 400,
-    message_sv: 'Inget öppet räkenskapsår täcker fakturadatumet. Skapa räkenskapsåret först.',
-    message_en: 'No open fiscal period covers the invoice date. Create the fiscal year first.',
+    message_sv: `Inget öppet räkenskapsår täcker fakturadatumet. ${CREATE_FISCAL_YEAR_SV}. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `No open fiscal period covers the invoice date. ${CREATE_FISCAL_YEAR_EN}. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
   },
   SI_BOOK_CONFLICT: {
     httpStatus: 409,
@@ -5136,6 +5225,15 @@ const PERIOD: Record<string, StructuredErrorEntry> = {
     httpStatus: 409,
     message_sv: 'Ett räkenskapsår som inte har tagit slut kan inte klarmarkeras.',
     message_en: 'A fiscal year that has not ended yet cannot be marked as closed in a previous system.',
+  },
+  // The press that closes several earlier years at once
+  // (lib/onboarding/close-earlier-year.ts).
+  FISCAL_PERIOD_CLOSE_EXTERNAL_NOT_EARLIER_YEAR: {
+    httpStatus: 409,
+    message_sv:
+      'Året klarmarkeras inte tillsammans med de tidigare åren: den importerade bokföringen visar inte att bokslutet är gjort i ett tidigare program, eller så är året redan låst. Är bokslutet gjort där klarmarkerar du året för sig på sidan Bokslut.',
+    message_en:
+      'The year is not marked as closed together with the earlier years: the imported books do not show that its year-end was made in a previous system, or it is already locked. If it was made there, mark the year as closed on its own on the Year-end page.',
   },
   FISCAL_PERIOD_CLOSE_EXTERNAL_NATIVE_BOOKKEEPING: {
     httpStatus: 409,
@@ -8595,10 +8693,8 @@ const SUPPLIER_INVOICE_WAVE4: Record<string, StructuredErrorEntry> = {
   },
   SI_CREATE_NO_FISCAL_PERIOD: {
     httpStatus: 400,
-    message_sv:
-      'Det finns inget räkenskapsår som täcker fakturadatumet. Lägg upp räkenskapsåret först, eller ändra fakturadatumet.',
-    message_en:
-      'No fiscal year covers the invoice date. Create the fiscal year first, or change the invoice date.',
+    message_sv: `Det finns inget räkenskapsår som täcker fakturadatumet. ${CREATE_FISCAL_YEAR_SV}, eller ändra fakturadatumet. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `No fiscal year covers the invoice date. ${CREATE_FISCAL_YEAR_EN}, or change the invoice date. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
   },
   // A reverse-charge supplier invoice line on a cost account that cannot take
   // it (supplierInvoiceReverseChargeAccountConflict, the rule the utlägg and
@@ -8699,6 +8795,20 @@ const SUPPLIER_INVOICE_WAVE4: Record<string, StructuredErrorEntry> = {
     httpStatus: 400,
     message_sv: 'Leverantörsfakturan kan inte markeras som betald i nuvarande status.',
     message_en: 'Supplier invoice is not in a payable state.',
+  },
+  // The account a supplier payment credits is where the money came from: a
+  // balance-sheet account (isSupplierPaymentAccount in
+  // lib/invoices/supplier-payment-account.ts). details.payment_account.
+  SI_PAID_ACCOUNT_NOT_ALLOWED: {
+    httpStatus: 400,
+    message_sv:
+      'Betalkontot ska vara kontot pengarna kom från, till exempel 1930 Företagskonto, 1630 Skattekonto, eller 2893 eller 2018 om ägaren betalade privat. Ett intäkts- eller kostnadskonto, ett momskonto, årets resultat, kundfordringar eller leverantörsskulden själv kan inte vara betalkonto. Ska skulden regleras på annat sätt, till exempel vid ett ackord eller en kvittning, redigera raderna i bokföringen.',
+    message_en:
+      'The payment account is the account the money came from, such as 1930 business account, 1630 tax account, or 2893 or 2018 when the owner paid privately. An income or cost account, a VAT account, the profit or loss for the year, accounts receivable or the supplier debt itself cannot be the payment account. To settle the debt another way, such as a composition with creditors or a set-off, edit the booking rows.',
+    remediation: {
+      description:
+        'Name a balance-sheet account (BAS class 1-2) other than 2440, 1510, the 26xx VAT accounts and årets resultat (2099, 2069): a 19xx bank or cash account, 1630, or a debt account (2893, 2018, 2820) when someone else paid. To settle against any other account (an ackord on 3995 or a set-off against 1510, for example), send explicit `lines` and leave payment_account out.',
+    },
   },
   SI_BANK_ENTERED_NOT_PAYABLE: {
     httpStatus: 400,
@@ -10387,7 +10497,7 @@ const SALARY: Record<string, StructuredErrorEntry> = {
       "The salary runs paid out in the month cannot be summed into one employer declaration as they are: an employee is on two of them, they were calculated with different rates or with regionalt stöd, a correction of one of them is not calculated, or the month's declaration awaits signing at Skatteverket.",
     remediation: {
       description:
-        'details.reason says why: same_employee (one person on two runs of the month: remove them from one), different_rates (recalculate the runs with the same rates), regional_support (not supported with several runs), correction_pending (calculate the correction of a run first) or awaiting_signature (sign the declaration Skatteverket holds, then generate again for a rättelse). details.message is the sentence to show.',
+        'details.reason says why: same_employee (one person on two runs of the month: remove them from one), different_rates (recalculate the runs with the same rates), regional_support or fou_avdrag (not supported with several runs), correction_pending (calculate the correction of a run first) or awaiting_signature (sign the declaration Skatteverket holds, then generate again for a rättelse). details.message is the sentence to show.',
     },
   },
   // The paying side of AGI_PERIOD_CONFLICT (crm#1768): an unfiled declaration
@@ -10561,6 +10671,14 @@ const SALARY: Record<string, StructuredErrorEntry> = {
     httpStatus: 404,
     message_sv: 'Den anställda har inga öppna utlägg att lägga till.',
     message_en: 'The employee has no open expense claims to add.',
+  },
+  SALARY_RUN_EXPENSE_CLAIMS_AWAIT_ATTEST: {
+    httpStatus: 409,
+    message_sv: 'Den anställdas öppna utlägg väntar på attest. De kan läggas på lönen när de är attesterade.',
+    message_en: "The employee's open expense claims wait for their attest. They can go on the payslip once attested.",
+    remediation: {
+      description: 'details.claim_count says how many. An attester attests them on the Utlägg page; then add them again.',
+    },
   },
   EXPENSE_CLAIM_ALREADY_ON_PAYSLIP: {
     httpStatus: 409,
@@ -11199,7 +11317,7 @@ const PROVIDER: Record<string, StructuredErrorEntry> = {
   PROVIDER_AUTH_EXPIRED: {
     httpStatus: 401,
     message_sv: 'Anslutningen till leverantören har gått ut. Återanslut för att fortsätta.',
-    message_en: 'Provider authentication expired or refresh failed.',
+    message_en: 'The connection to the provider has expired. Reconnect to continue.',
   },
   // The provider refused ONE register while the same access token keeps
   // answering for the rest (Fortnox: "Saknar behörighet för
@@ -12057,10 +12175,8 @@ const MATCH_BATCH: Record<string, StructuredErrorEntry> = {
   },
   BATCH_NO_FISCAL_PERIOD: {
     httpStatus: 400,
-    message_sv:
-      'Det finns ingen öppen räkenskapsperiod för transaktionens datum. Skapa perioden först.',
-    message_en:
-      'No fiscal period exists for the transaction date. Create the period first.',
+    message_sv: `Det finns inget öppet räkenskapsår för transaktionens datum. ${CREATE_FISCAL_YEAR_SV}. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `No fiscal period exists for the transaction date. ${CREATE_FISCAL_YEAR_EN}. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
   },
   BATCH_PERIOD_LOCKED: {
     httpStatus: 409,
@@ -12238,10 +12354,8 @@ const BULK_BOOK: Record<string, StructuredErrorEntry> = {
   },
   BULK_BOOK_NO_FISCAL_PERIOD: {
     httpStatus: 400,
-    message_sv:
-      'Det finns ingen öppen räkenskapsperiod för transaktionsdatumet. Skapa perioden först.',
-    message_en:
-      'No fiscal period exists for the transaction date. Create the period first.',
+    message_sv: `Det finns inget öppet räkenskapsår för transaktionens datum. ${CREATE_FISCAL_YEAR_SV}. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `No fiscal period exists for the transaction date. ${CREATE_FISCAL_YEAR_EN}. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
   },
   BULK_BOOK_PERIOD_LOCKED: {
     httpStatus: 409,
@@ -13711,6 +13825,29 @@ const WEBSHOP_ORDERS: Record<string, StructuredErrorEntry> = {
     message_en:
       'The order is already booked via a transaction under Transactions (imported by the previous order feed).',
   },
+  // One order from Kustom's settlement report and from the shop's own feed
+  // (lib/webshop-orders/same-order.ts): it books from one of them only.
+  WEBSHOP_ORDER_BOOKED_FROM_OTHER_SOURCE: {
+    httpStatus: 409,
+    message_sv:
+      'Samma ordernummer finns både från Kustom-rapporten och från butiken, och ordern är redan bokförd från den andra. Den här raden bokförs inte, så att intäkten och momsen inte bokförs två gånger. En retur som bara finns här bokför du med ett eget verifikat.',
+    message_en:
+      'The same order number comes both from the Kustom report and from the shop, and the order is already booked from the other one. This row is not booked, so the revenue and the VAT are not booked twice. A return that only this row has is booked with a verifikat of your own.',
+  },
+  WEBSHOP_ORDER_BOOKED_FROM_BOTH_SOURCES: {
+    httpStatus: 409,
+    message_sv:
+      'Samma ordernummer är redan bokfört både från Kustom-rapporten och från butiken, alltså två gånger. Inget mer av ordern bokförs förrän den ena bokföringen är borttagen: verifikatet rättat med storno, eller fakturan raderad som utkast eller makulerad.',
+    message_en:
+      'The same order number is already booked both from the Kustom report and from the shop, so twice. Nothing more of the order is booked until one of the bookings is gone: the verifikat reversed with a storno, or the invoice deleted as a draft or cancelled.',
+  },
+  WEBSHOP_ORDER_BOOKS_FROM_SHOP_FEED: {
+    httpStatus: 409,
+    message_sv:
+      'Samma ordernummer finns också från butiken, och ordern bokförs från butikens rad. Bokför den i stället, så att intäkten och momsen inte bokförs två gånger. Ska ordern bokföras från Kustom, dölj butikens rader för ordern och läs in Kustom-rapporten igen.',
+    message_en:
+      "The same order number also comes from the shop, and the order is booked from the shop's row. Book that one instead, so the revenue and the VAT are not booked twice. To book the order from Kustom, hide the shop's rows of the order and upload the Kustom report again.",
+  },
   WEBSHOP_ORDER_FX_UNRESOLVED: {
     httpStatus: 422,
     message_sv:
@@ -14078,6 +14215,12 @@ const WEBSHOP_ORDERS: Record<string, StructuredErrorEntry> = {
     message_en: 'Not every order from the report could be saved. Try again: orders already saved are not imported twice.',
     retryable: true,
   },
+  // A report read for one merchant (a payment feed's payout) that names another.
+  KUSTOM_SETTLEMENT_OTHER_MERCHANT: {
+    httpStatus: 400,
+    message_sv: 'Rapporten gäller ett annat Kustom-konto än det som är kopplat. Inget lästes in.',
+    message_en: 'The report belongs to another Kustom account than the connected one. Nothing was imported.',
+  },
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -14187,13 +14330,142 @@ const POS_SALES: Record<string, StructuredErrorEntry> = {
   },
   POS_DAY_NO_FISCAL_PERIOD: {
     httpStatus: 400,
-    message_sv: 'Det finns inget öppet räkenskapsår för dagen.',
-    message_en: 'There is no open fiscal year for the day.',
+    message_sv: `Det finns inget öppet räkenskapsår för dagen. ${CREATE_FISCAL_YEAR_SV}. ${EXTEND_FIRST_FISCAL_YEAR_SV}`,
+    message_en: `There is no open fiscal year for the day. ${CREATE_FISCAL_YEAR_EN}. ${EXTEND_FIRST_FISCAL_YEAR_EN}`,
   },
   POS_DAY_BOOKING_FAILED: {
     httpStatus: 500,
     message_sv: 'Dagen kunde inte bokföras. Inget verifikat skapades.',
     message_en: 'The day could not be booked. No journal entry was created.',
+  },
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Payment feeds (a payment provider's balance rows and payouts):
+// lib/webshop-orders/payment-feeds
+// ─────────────────────────────────────────────────────────────────
+
+const PAYMENT_FEEDS: Record<string, StructuredErrorEntry> = {
+  PAYMENT_FEED_READ_FAILED: {
+    httpStatus: 500,
+    message_sv: 'Kopplingarna till betaltjänster kunde inte läsas. Försök igen.',
+    message_en: 'The payment provider connections could not be read. Try again.',
+    retryable: true,
+  },
+  PAYMENT_FEED_CONNECTION_NOT_FOUND: {
+    httpStatus: 404,
+    message_sv: 'Kopplingen till betaltjänsten hittades inte.',
+    message_en: 'The payment provider connection was not found.',
+  },
+  PAYMENT_FEED_ALREADY_CONNECTED: {
+    httpStatus: 409,
+    message_sv: 'Betaltjänstens konto är redan kopplat till ett annat företag.',
+    message_en: 'The account at the payment provider is already connected to another company.',
+  },
+  PAYMENT_FEED_SANDBOX_BLOCKED: {
+    httpStatus: 403,
+    message_sv: 'Betaltjänster kan inte kopplas i testföretaget.',
+    message_en: 'Payment providers cannot be connected in the sandbox company.',
+  },
+  PAYMENT_FEED_ORG_NUMBER_MISSING: {
+    httpStatus: 400,
+    message_sv: 'Företaget saknar organisationsnummer. Lägg till det under Inställningar innan du kopplar betaltjänsten.',
+    message_en: 'The company has no organisation number. Add it under Settings before connecting the payment provider.',
+  },
+  PAYMENT_FEED_PROVIDER_UNKNOWN: {
+    httpStatus: 400,
+    message_sv: 'Betaltjänsten finns inte bland dem som går att koppla.',
+    message_en: 'The payment provider is not among those that can be connected.',
+  },
+  PAYMENT_FEED_CREDENTIALS_INVALID: {
+    httpStatus: 400,
+    message_sv: 'Betaltjänsten godkände inte uppgifterna. Kontrollera att de är rätt inskrivna och att inget fält saknas.',
+    message_en: 'The payment provider did not accept the details. Check that they are entered correctly and that no field is missing.',
+  },
+  PAYMENT_FEED_COMPANY_MISMATCH: {
+    httpStatus: 409,
+    message_sv: 'Kontot hos betaltjänsten har ett annat organisationsnummer än det här företaget. Koppla det konto som hör hit.',
+    message_en: 'The account at the payment provider has another organisation number than this company. Connect the account that belongs here.',
+  },
+  PAYMENT_FEED_MERCHANT_UNNAMED: {
+    httpStatus: 409,
+    message_sv:
+      'Uppgifterna stämmer, men betaltjänsten har inte gjort någon utbetalning till företaget än, och först då går kontot att koppla. Koppla igen efter den första utbetalningen.',
+    message_en:
+      'The details are correct, but the payment provider has not made a payout to the company yet, and the account cannot be connected until it has. Connect again after the first payout.',
+  },
+  PAYMENT_FEED_CONNECT_UNCONFIGURED: {
+    httpStatus: 503,
+    message_sv: 'Kopplingar till betaltjänster är inte tillgängliga på den här installationen (Accounted Connect saknas).',
+    message_en: 'Payment provider connections are not available on this installation (Accounted Connect is not configured).',
+  },
+  PAYMENT_FEED_CONNECT_FAILED: {
+    httpStatus: 502,
+    message_sv: 'Betaltjänsten kunde inte nås via Accounted Connect. Försök igen om en stund.',
+    message_en: 'The payment provider could not be reached through Accounted Connect. Try again shortly.',
+    retryable: true,
+  },
+  PAYMENT_FEED_DISCONNECT_FAILED: {
+    httpStatus: 500,
+    message_sv: 'Kopplingen kunde inte avslutas. Försök igen.',
+    message_en: 'The connection could not be ended. Try again.',
+    retryable: true,
+  },
+  PAYMENT_FEED_ACCOUNT_UNKNOWN: {
+    httpStatus: 400,
+    message_sv: 'Kopplingen har inget sådant konto hos betaltjänsten. Ladda om sidan och försök igen.',
+    message_en: 'The connection has no such account at the payment provider. Reload the page and try again.',
+  },
+  PAYMENT_FEED_CASH_ACCOUNT_UNKNOWN: {
+    httpStatus: 400,
+    message_sv: 'Kontot du valde finns inte bland företagets bank- och betalkonton. Välj ett som finns.',
+    message_en: "The account you chose is not among the company's bank and payment accounts. Choose one that exists.",
+  },
+  PAYMENT_FEED_CASH_ACCOUNT_CURRENCY: {
+    httpStatus: 400,
+    message_sv: 'Kontot du valde har en annan valuta än kontot hos betaltjänsten. Välj ett konto i samma valuta.',
+    message_en: 'The account you chose is in another currency than the account at the payment provider. Choose an account in the same currency.',
+  },
+  PAYMENT_FEED_CASH_ACCOUNT_DISABLED: {
+    httpStatus: 400,
+    message_sv: 'Kontot du valde är avstängt. Slå på det under Konton och saldo, eller välj ett annat konto.',
+    message_en: 'The account you chose is switched off. Switch it on under Accounts and balances, or choose another account.',
+  },
+  PAYMENT_FEED_CASH_ACCOUNT_BANK_FED: {
+    httpStatus: 400,
+    message_sv: 'Kontot du valde hämtas redan från en bankkoppling. Välj ett konto som ingen bank är kopplad till.',
+    message_en: 'The account you chose is already fed by a bank connection. Choose an account no bank is connected to.',
+  },
+  PAYMENT_FEED_CASH_ACCOUNT_CARD: {
+    httpStatus: 400,
+    message_sv: 'Kontot du valde är ett företagskort. Välj ett bank- eller betalkonto.',
+    message_en: 'The account you chose is a company card. Choose a bank or payment account.',
+  },
+  PAYMENT_FEED_CASH_ACCOUNT_PROVIDER_BALANCE: {
+    httpStatus: 400,
+    message_sv: 'Kontot du valde är redan saldot hos en annan betaltjänst. Välj ett annat konto.',
+    message_en: "The account you chose is already another payment provider's balance. Choose another account.",
+  },
+  PAYMENT_FEED_CASH_ACCOUNT_IN_USE: {
+    httpStatus: 409,
+    message_sv: 'Kontot du valde används redan av en annan koppling till en betaltjänst. Välj ett annat konto.',
+    message_en: 'The account you chose is already used by another payment provider connection. Choose another account.',
+  },
+  PAYMENT_FEED_CASH_ACCOUNT_TWICE: {
+    httpStatus: 400,
+    message_sv: 'Samma konto är valt för två konton hos betaltjänsten. Välj ett eget konto för vart och ett.',
+    message_en: 'The same account is chosen for two accounts at the payment provider. Choose an account of its own for each.',
+  },
+  PAYMENT_FEED_FIRST_DAY_INVALID: {
+    httpStatus: 400,
+    message_sv: 'Första dagen att hämta kan inte ligga efter dagens datum.',
+    message_en: 'The first day to fetch cannot be after today.',
+  },
+  PAYMENT_FEED_SETTINGS_FAILED: {
+    httpStatus: 500,
+    message_sv: 'Inställningarna kunde inte sparas. Försök igen.',
+    message_en: 'The settings could not be saved. Try again.',
+    retryable: true,
   },
 }
 
@@ -17668,6 +17940,7 @@ const REGISTRY: Record<string, StructuredErrorEntry> = {
   ...COMPANY_SETTINGS,
   ...WEBSHOP_ORDERS,
   ...POS_SALES,
+  ...PAYMENT_FEEDS,
   ...SPEND,
   ...RECONCILIATION_SIGNOFF,
   ...RECONCILIATION_LINK,

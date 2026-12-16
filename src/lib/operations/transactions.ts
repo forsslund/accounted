@@ -29,6 +29,7 @@ import { batchRotRutPayoutDoor } from '@/lib/invoices/batch-rot-rut-payouts'
 import { checkBankHeldPayments, withBankHeldPaymentWarnings } from '@/lib/payments/orders/signed-payment'
 import { bulkBookTransactions } from '@/lib/transactions/bulk-book'
 import { coveredDayReason, type CoveredFeedRows } from '@/lib/bookkeeping/feed-row-coverage'
+import { unusableAccountsError } from '@/lib/bookkeeping/unusable-accounts'
 import { hasScope, type ApiKeyScope } from '@/lib/auth/api-keys'
 import { codedRefusal } from '@/lib/errors/refusal'
 import { getErrorEntry } from '@/lib/errors/structured-errors'
@@ -38,6 +39,7 @@ import {
   type AlreadyExplainedDetails,
 } from '@/lib/invoices/already-explained-guard'
 import { defineOperation } from './types'
+import { datedAheadNote } from './preview-warnings-note'
 import { stagedTitle } from '@/lib/pending-operations/staged-title'
 
 const META = { request_id: 'req_…', api_version: '2026-05-12' }
@@ -969,6 +971,9 @@ export const transactionsBulkBook = defineOperation({
           // The later of the two dates: rows in an open period linked to a
           // verifikat in a locked one must report the locked one.
           periodDate: jeDate > txDate ? jeDate : txDate,
+          // A new samlingsverifikat dated after today: the approver reads the
+          // warning the dashboard asks. A link posts nothing.
+          ...(p.mode === 'create_new' ? datedAheadNote(p.tx_date) : {}),
         }
       },
       // The legal limits read as legal limits, with the split that works: a
@@ -1075,11 +1080,7 @@ export const transactionsBulkBook = defineOperation({
           case 'BULK_BOOK_INVALID_ACCOUNT': {
             const d = (failure.details ?? {}) as { inactive_accounts?: string[]; not_in_chart?: string[] }
             if (!d.inactive_accounts && !d.not_in_chart) return undefined
-            const accounts = [...(d.inactive_accounts ?? []), ...(d.not_in_chart ?? [])].join(', ')
-            return codedRefusal(
-              failure.code,
-              `Not active in the chart: ${accounts}. Ask the user, then activate them with gnubok_activate_accounts (BAS 2026 numbers; it also reactivates a deactivated one) and stage again.`,
-            )
+            return unusableAccountsError(failure.code, { missing: d.not_in_chart, inactive: d.inactive_accounts })
           }
           // Which rows, through which day and what holds it (crm#1901): the
           // registry sentence named none of them, so an agent probed day by

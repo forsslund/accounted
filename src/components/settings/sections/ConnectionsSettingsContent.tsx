@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import {
   ArrowUpTrayIcon,
   BanknotesIcon,
@@ -33,6 +33,8 @@ import { BANK_FILE_IMPORT_PATH, SWITCH_DEEP_LINK_PARAM } from '@/lib/bank-feed/s
 import { bankCoveredByOpenPayments } from '@/lib/bank-feed/bank-coverage'
 import { useFormat } from '@/lib/hooks/use-format'
 import { bankLogoUrl } from '@/lib/cash-accounts/bank-logos'
+import { PaymentProviderMark } from '@/components/payment-feeds/PaymentProviderMark'
+import { ImgLogo, LogoTile } from '@/components/settings/ConnectionLogo'
 import { collectionsEntryShown, useCollectionsAvailability } from '@/components/collections/collections-client'
 import { GoogleMark } from '@/components/ui/provider-marks'
 import { HelpPopover } from '@/components/ui/help-popover'
@@ -67,22 +69,6 @@ import { isSelfHosted } from '@/lib/env/public-flags'
 import { skvConnectionState, type SkvStatusLike } from '@/lib/notices/predicates'
 import { peppolConnectionState } from '@/lib/invoices/peppol-access'
 import { firstSentence } from '@/lib/settings/first-sentence'
-
-// Bank logos shipped in public/logos/banks, matched against the connected
-// bank's display name (lowercased, spaces removed).
-/** 28px tile holding a brand mark, so every connection row starts the same way. */
-function LogoTile({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden bg-secondary">
-      {children}
-    </span>
-  )
-}
-
-function ImgLogo({ src }: { src: string }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" className="h-full w-full bg-white object-contain p-1" />
-}
 
 /**
  * A provider's square mark filling the tile: the collections provider's from
@@ -175,6 +161,8 @@ interface Status {
   pos: { label: string; attention: boolean } | null
   /** The connected spend platform(s); null when none, 'unknown' when they could not be read. */
   spend: { label: string; attention: boolean } | null | 'unknown'
+  /** The connected payment provider(s); null when none, 'unknown' when they could not be read. */
+  paymentFeeds: { label: string; provider: string; attention: boolean } | null | 'unknown'
 }
 
 /**
@@ -187,6 +175,7 @@ interface Status {
  */
 export function ConnectionsSettingsContent() {
   const t = useTranslations('settings_connections')
+  const locale = useLocale()
   const tNav = useTranslations('settings_nav')
   const tIntro = useTranslations('settings_intro')
   const { company, isSandbox, role, entitlementState } = useCompany()
@@ -310,7 +299,12 @@ export function ConnectionsSettingsContent() {
         .select('provider_name, provider_company_name, health')
         .eq('company_id', companyId)
         .eq('status', 'active'),
-    ]).then(([bank, skv, peppol, mail, pos, spend]) => {
+      supabase
+        .from('payment_feed_connections')
+        .select('provider_name, merchant_name, status, health')
+        .eq('company_id', companyId)
+        .in('status', ['active', 'reconnect_required']),
+    ]).then(([bank, skv, peppol, mail, pos, spend, paymentFeeds]) => {
       if (cancelled) return
       // A failed read (rejected, or an error with no rows) is unknown: the row
       // must not offer Koppla to a company whose bank may be connected.
@@ -346,6 +340,17 @@ export function ConnectionsSettingsContent() {
           return {
             label: rows.map((r) => (r.provider_company_name ? `${r.provider_name} (${r.provider_company_name})` : r.provider_name)).join(', '),
             attention: rows.some((r) => r.health === 'action_required'),
+          }
+        })(),
+        paymentFeeds: (() => {
+          // A failed read is unknown, as for the bank: the row must not offer Koppla to a company that may be connected.
+          if (paymentFeeds.status !== 'fulfilled' || paymentFeeds.value.error) return 'unknown' as const
+          const rows = (paymentFeeds.value.data ?? []) as Array<{ provider_name: string; merchant_name: string | null; status: string; health: string }>
+          if (rows.length === 0) return null
+          return {
+            label: rows.map((r) => (r.merchant_name ? `${r.provider_name} (${r.merchant_name})` : r.provider_name)).join(', '),
+            provider: rows[0].provider_name,
+            attention: rows.some((r) => r.status === 'reconnect_required' || r.health === 'action_required'),
           }
         })(),
       })
@@ -434,7 +439,34 @@ export function ConnectionsSettingsContent() {
     }
   }, [companyId])
 
+  // Betaltjänster is offered once Accounted Connect lists a payment provider
+  // for this company; a company that already has a connection keeps the row
+  // whatever Connect says. The names say which, so a person sees theirs here.
+  const [paymentFeedsOffered, setPaymentFeedsOffered] = useState<string[]>([])
+  useEffect(() => {
+    if (!companyId) return
+    let cancelled = false
+    fetch('/api/webshop-orders/payment-feeds/providers')
+      .then(async (res) => {
+        const json = (await res.json()) as { data?: { providers?: Array<{ displayName: string }> } }
+        if (!cancelled) setPaymentFeedsOffered(res.ok ? (json.data?.providers ?? []).map((p) => p.displayName) : [])
+      })
+      .catch(() => {
+        if (!cancelled) setPaymentFeedsOffered([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [companyId])
+
   const bankLogo = bankLogoUrl(status?.bankName)
+  // The connected provider's mark; before that, the offered one's while there is only one to choose.
+  const paymentFeedsMarkName =
+    status?.paymentFeeds && status.paymentFeeds !== 'unknown'
+      ? status.paymentFeeds.provider
+      : paymentFeedsOffered.length === 1
+        ? paymentFeedsOffered[0]
+        : null
 
   function row(opts: {
     logo: React.ReactNode
@@ -807,7 +839,7 @@ export function ConnectionsSettingsContent() {
           })}
         {/* Connected here, in the row: Kivra and Billo have no settings page of their own. */}
         {offersBillo && <BilloRow {...digitalMailboxes.rowProps('billo')} Row={DigitalMailboxConnectionRow} connectVariant="outline" />}
-        {offersKivra && <KivraRow {...digitalMailboxes.rowProps('kivra')} Row={DigitalMailboxConnectionRow} connectVariant="outline" />}
+        {offersKivra && <KivraRow {...digitalMailboxes.rowProps('kivra')} Row={DigitalMailboxConnectionRow} connectVariant="outline" refusalInRow />}
       </SettingsGroup>
 
       {!isSandbox || hasStripe || hasShopify || hasWooCommerce || hasZettle || showCollections ? (
@@ -840,6 +872,27 @@ export function ConnectionsSettingsContent() {
               // Unknown while the connections cannot be read: Öppna, never Koppla.
               connected: status && status.spend !== 'unknown' ? status.spend !== null : null,
               attention: status?.spend && status.spend !== 'unknown' ? status.spend.attention : false,
+            })}
+          {/* Betaltjänster: core, not an extension (provider code lives in Accounted Connect). */}
+          {!isSandbox &&
+            (paymentFeedsOffered.length > 0 || (status?.paymentFeeds && status.paymentFeeds !== 'unknown')) &&
+            row({
+              logo: <PaymentProviderMark name={paymentFeedsMarkName} />,
+              name: t('payment_feeds'),
+              help:
+                paymentFeedsOffered.length > 0
+                  ? t('payment_feeds_help_named', { providers: new Intl.ListFormat(locale, { type: 'conjunction' }).format(paymentFeedsOffered) })
+                  : t('payment_feeds_help'),
+              state:
+                status?.paymentFeeds && status.paymentFeeds !== 'unknown'
+                  ? status.paymentFeeds.attention
+                    ? t('payment_feeds_state_attention', { provider: status.paymentFeeds.label })
+                    : status.paymentFeeds.label
+                  : null,
+              href: '/settings/payment-feeds',
+              // Unknown while the connections cannot be read: Öppna, never Koppla.
+              connected: status && status.paymentFeeds !== 'unknown' ? status.paymentFeeds !== null : null,
+              attention: status?.paymentFeeds && status.paymentFeeds !== 'unknown' ? status.paymentFeeds.attention : false,
             })}
           {showCollections &&
             row({

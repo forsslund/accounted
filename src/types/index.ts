@@ -4513,6 +4513,19 @@ export interface YearEndValidation {
    * period-not-found return.
    */
   unbookedTransactionCount?: number
+  /**
+   * The year before while it still takes verifikat, else null (none, closed,
+   * locked or behind the company lock date). Its result can still change, so
+   * the PRIOR_RESULT_NOT_DISPOSED row points there before it offers the
+   * omföring. Optional: absent on the early period-not-found return.
+   */
+  openPreviousYear?: { id: string; period_start: string; period_end: string } | null
+  /**
+   * With PRIOR_RESULT_NOT_DISPOSED: the result account does not hold the
+   * amount the omföring would move (part of the result was booked straight off
+   * it), so the row offers no proposal and the person books the rest by hand.
+   */
+  priorResultByHand?: boolean
 }
 
 export interface YearEndPreview {
@@ -5401,12 +5414,23 @@ export interface WebshopPayoutLine {
   amount: number
 }
 
+/**
+ * The payment providers whose payouts a payment feed may store
+ * (lib/webshop-orders/payment-feeds): the provider's slug is the payout's
+ * platform. The one list; the platform CHECK of webshop_payouts holds each.
+ */
+export const PAYMENT_FEED_PAYOUT_PLATFORMS = ['kustom', 'klarna', 'svea', 'nexi', 'sumup', 'walley', 'qliro'] as const
+export type PaymentFeedPayoutPlatform = (typeof PAYMENT_FEED_PAYOUT_PLATFORMS)[number]
+
+/** Every platform a stored payout carries: a store platform with payouts of its own, or a payment feed's provider. */
+export type WebshopPayoutPlatform = Extract<WebshopPlatform, 'kustom' | 'shopify'> | PaymentFeedPayoutPlatform
+
 /** Row shape of public.webshop_payouts. */
 export interface WebshopPayout {
   id: string
   company_id: string
   user_id: string | null
-  platform: Extract<WebshopPlatform, 'kustom' | 'shopify'>
+  platform: WebshopPayoutPlatform
   store_scope: string
   external_id: string
   reference: string | null
@@ -5791,6 +5815,11 @@ export interface Employee {
   vaxa_stod_eligible: boolean
   vaxa_stod_start: string | null
   vaxa_stod_end: string | null
+  // FoU-avdrag (migration 20261216080000, lib/salary/fou-avdrag.ts): the
+  // company attests the person works with forskning eller utveckling (lag
+  // 2023:747 7 §). Frozen into a run's calculation_params at :calculate.
+  // Optional in TS for pre-migration fixtures.
+  fou_eligible?: boolean
   // Dimensions PR8: bag ({sie_dim_no: code}) applied to this employee's P&L
   // cost lines when a salary run is booked. jsonb DEFAULT '{}'. Optional in
   // TS for pre-migration fixtures.
